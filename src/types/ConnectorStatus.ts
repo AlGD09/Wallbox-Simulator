@@ -21,6 +21,7 @@ export interface ConnectorStatus {
   energyActiveImportRegisterValue?: number // In Wh
   idTagAuthorized?: boolean
   idTagLocalAuthorized?: boolean
+  idTagRejected?: boolean
   localAuthorizeIdTag?: string
   locked?: boolean
   MeterValues: SampledValueTemplate[]

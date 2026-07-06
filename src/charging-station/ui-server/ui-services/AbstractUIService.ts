@@ -1,5 +1,7 @@
 import type { AbstractUIServer } from '../AbstractUIServer.js'
 
+import { env } from 'node:process'
+
 import { BaseError, OCPPError } from '../../../exception/index.js'
 import {
   BroadcastChannelProcedureName,
@@ -29,15 +31,127 @@ import {
   logger,
 } from '../../../utils/index.js'
 import { UIServiceWorkerBroadcastChannel } from '../../broadcast-channel/UIServiceWorkerBroadcastChannel.js'
+import {
+  CPOChargeBoxIdentityConflictError,
+  deleteElekeyChargingStation,
+  getElekeyChargingStationCatalog,
+  provisionElekeyChargingStation,
+} from '../CPOProvisioningService.js'
 import { DEFAULT_MAX_STATIONS, isValidNumberOfStations } from '../UIServerSecurity.js'
 
 const moduleName = 'AbstractUIService'
+const DEFAULT_ELEKEY_SUPERVISION_PASSWORD = 'QAyIIPeyNXRapEAYydVx'
+const ELEKEY_COMPATIBLE_IDENTITY_PREFIX = 'ABL-EM4-SIM'
+const MAX_CPO_IDENTITY_ATTEMPTS = 100
+
+interface CPOProvisioningTemplate {
+  identityPrefix: string
+  label: string
+  legacyIdentityPrefixes?: string[]
+  protectedSuffixes?: Set<number>
+}
+
+const CPO_PROVISIONING_TEMPLATES = new Map<
+  string,
+  CPOProvisioningTemplate
+>([
+  [
+    'abl-em4-additional',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'ABL eM4 Single',
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+  [
+    'abb.station-template',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'ABB Terra 53',
+      legacyIdentityPrefixes: ['ABB-TERRA-SIM'],
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+  [
+    'chargex.station-template',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'ChargeX Aqueduct+ (CX-08-1000)',
+      legacyIdentityPrefixes: ['CHARGEX-AQUEDUCT-SIM'],
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+  [
+    'keba.station-template',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'KEBA KC-P30-ES240022-L00 (108 337)',
+      legacyIdentityPrefixes: ['KEBA-KC-P30-SIM'],
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+  [
+    'schneider.station-template',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'Schneider Electric none',
+      legacyIdentityPrefixes: ['SCHNEIDER-MONOBLOCK-SIM'],
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+  [
+    'siemens.station-template',
+    {
+      identityPrefix: ELEKEY_COMPATIBLE_IDENTITY_PREFIX,
+      label: 'Siemens ccbox',
+      legacyIdentityPrefixes: ['SIEMENS-SIM'],
+      protectedSuffixes: new Set([1]),
+    },
+  ],
+])
 
 interface AddChargingStationsRequestPayload extends RequestPayload {
+  cpoLocation?: JsonObject
   numberOfStations: number
   options?: ChargingStationOptions
   template: string
 }
+
+const getCpoProvisioningTemplate = (template: string): CPOProvisioningTemplate | undefined =>
+  CPO_PROVISIONING_TEMPLATES.get(template)
+
+const getElekeySupervisionPassword = (): string =>
+  env.BE_CPO_SUPERVISION_PASSWORD?.trim() || DEFAULT_ELEKEY_SUPERVISION_PASSWORD
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const getCpoProvisionedIdentitySuffix = (
+  identity: string,
+  provisioningTemplate: CPOProvisioningTemplate,
+  options?: { includeLegacyPrefixes?: boolean; includeProtectedSuffixes?: boolean }
+): number | undefined => {
+  const identityPrefixes = [
+    provisioningTemplate.identityPrefix,
+    ...(options?.includeLegacyPrefixes === true
+      ? (provisioningTemplate.legacyIdentityPrefixes ?? [])
+      : []),
+  ]
+  for (const identityPrefix of identityPrefixes) {
+    const match = new RegExp(`^${escapeRegExp(identityPrefix)}-(\\d+)$`, 'i').exec(identity)
+    if (match == null) {
+      continue
+    }
+    const suffix = Number.parseInt(match[1], 10)
+    return options?.includeProtectedSuffixes === true ||
+      provisioningTemplate.protectedSuffixes?.has(suffix) !== true
+      ? suffix
+      : undefined
+  }
+  return undefined
+}
+
+const isPlainJsonObject = (value: unknown): value is JsonObject =>
+  value != null && typeof value === 'object' && !Array.isArray(value)
 
 export abstract class AbstractUIService {
   protected static readonly ProcedureNameToBroadCastChannelProcedureNameMapping = new Map<
@@ -48,10 +162,6 @@ export abstract class AbstractUIService {
     [ProcedureName.BOOT_NOTIFICATION, BroadcastChannelProcedureName.BOOT_NOTIFICATION],
     [ProcedureName.CLOSE_CONNECTION, BroadcastChannelProcedureName.CLOSE_CONNECTION],
     [ProcedureName.DATA_TRANSFER, BroadcastChannelProcedureName.DATA_TRANSFER],
-    [
-      ProcedureName.DELETE_CHARGING_STATIONS,
-      BroadcastChannelProcedureName.DELETE_CHARGING_STATIONS,
-    ],
     [
       ProcedureName.DIAGNOSTICS_STATUS_NOTIFICATION,
       BroadcastChannelProcedureName.DIAGNOSTICS_STATUS_NOTIFICATION,
@@ -105,11 +215,12 @@ export abstract class AbstractUIService {
   private readonly uiServiceWorkerBroadcastChannel: UIServiceWorkerBroadcastChannel
   private readonly version: ProtocolVersion
 
-  constructor (uiServer: AbstractUIServer, version: ProtocolVersion) {
+  constructor(uiServer: AbstractUIServer, version: ProtocolVersion) {
     this.uiServer = uiServer
     this.version = version
     this.requestHandlers = new Map<ProcedureName, ProtocolRequestHandler>([
       [ProcedureName.ADD_CHARGING_STATIONS, this.handleAddChargingStations.bind(this)],
+      [ProcedureName.DELETE_CHARGING_STATIONS, this.handleDeleteChargingStations.bind(this)],
       [ProcedureName.LIST_CHARGING_STATIONS, this.handleListChargingStations.bind(this)],
       [ProcedureName.LIST_TEMPLATES, this.handleListTemplates.bind(this)],
       [ProcedureName.PERFORMANCE_STATISTICS, this.handlePerformanceStatistics.bind(this)],
@@ -121,11 +232,11 @@ export abstract class AbstractUIService {
     this.broadcastChannelRequests = new Map<UUIDv4, number>()
   }
 
-  public deleteBroadcastChannelRequest (uuid: UUIDv4): void {
+  public deleteBroadcastChannelRequest(uuid: UUIDv4): void {
     this.broadcastChannelRequests.delete(uuid)
   }
 
-  public getBroadcastChannelExpectedResponses (uuid: UUIDv4): number {
+  public getBroadcastChannelExpectedResponses(uuid: UUIDv4): number {
     return this.broadcastChannelRequests.get(uuid) ?? 0
   }
 
@@ -133,7 +244,7 @@ export abstract class AbstractUIService {
     return this.uiServer.logPrefix(modName, methodName, this.version)
   }
 
-  public async requestHandler (request: ProtocolRequest): Promise<ProtocolResponse | undefined> {
+  public async requestHandler(request: ProtocolRequest): Promise<ProtocolResponse | undefined> {
     let uuid: undefined | UUIDv4
     let command: ProcedureName | undefined
     let requestPayload: RequestPayload | undefined
@@ -203,7 +314,7 @@ export abstract class AbstractUIService {
   //   )
   // }
 
-  public sendResponse (uuid: UUIDv4, responsePayload: ResponsePayload): void {
+  public sendResponse(uuid: UUIDv4, responsePayload: ResponsePayload): void {
     if (this.uiServer.hasResponseHandler(uuid)) {
       this.uiServer.sendResponse(this.uiServer.buildProtocolResponse(uuid, responsePayload))
     } else {
@@ -214,12 +325,12 @@ export abstract class AbstractUIService {
     }
   }
 
-  public stop (): void {
+  public stop(): void {
     this.broadcastChannelRequests.clear()
     this.uiServiceWorkerBroadcastChannel.close()
   }
 
-  protected handleProtocolRequest (
+  protected handleProtocolRequest(
     uuid: UUIDv4,
     procedureName: ProcedureName,
     payload: RequestPayload
@@ -232,12 +343,62 @@ export abstract class AbstractUIService {
     this.sendBroadcastChannelRequest(uuid, broadCastChannelProcedureName, payload)
   }
 
-  private async handleAddChargingStations (
+  private async handleDeleteChargingStations(
+    uuid?: UUIDv4,
+    _procedureName?: ProcedureName,
+    requestPayload?: RequestPayload
+  ): Promise<undefined> {
+    if (uuid == null || requestPayload == null) {
+      throw new BaseError('Invalid delete charging stations request')
+    }
+    const generatedStations = (requestPayload.hashIds ?? [])
+      .map(hashId => this.uiServer.getChargingStationData(hashId))
+      .filter(data => {
+        const chargingStationId = data?.stationInfo.chargingStationId
+        const templateName = data?.stationInfo.templateName
+        const provisioningTemplate =
+          typeof templateName === 'string' ? getCpoProvisioningTemplate(templateName) : undefined
+        return (
+          typeof chargingStationId === 'string' &&
+          provisioningTemplate != null &&
+          getCpoProvisionedIdentitySuffix(chargingStationId, provisioningTemplate, {
+            includeLegacyPrefixes: true,
+          }) != null
+        )
+      })
+
+    if (generatedStations.length > 0) {
+      const catalog = await getElekeyChargingStationCatalog()
+      for (const data of generatedStations) {
+        const chargingStationId = data?.stationInfo.chargingStationId
+        if (chargingStationId == null) {
+          continue
+        }
+        const chargingStationUuid = catalog.chargingStationUuids.get(chargingStationId)
+        if (chargingStationUuid != null) {
+          await deleteElekeyChargingStation(chargingStationUuid, chargingStationId)
+        } else {
+          logger.warn(
+            `${this.logPrefix(moduleName, 'handleDeleteChargingStations')} Charging station '${chargingStationId}' is already absent from be.ENERGISED`
+          )
+        }
+      }
+    }
+
+    this.sendBroadcastChannelRequest(
+      uuid,
+      BroadcastChannelProcedureName.DELETE_CHARGING_STATIONS,
+      requestPayload
+    )
+    return undefined
+  }
+
+  private async handleAddChargingStations(
     _uuid?: UUIDv4,
     _procedureName?: ProcedureName,
     requestPayload?: RequestPayload
   ): Promise<ResponsePayload> {
-    const { numberOfStations, options, template } =
+    const { cpoLocation, numberOfStations, options, template } =
       requestPayload as AddChargingStationsRequestPayload
     if (!this.uiServer.getBootstrap().getState().started) {
       return {
@@ -263,11 +424,101 @@ export abstract class AbstractUIService {
         status: ResponseStatus.FAILURE,
       } satisfies ResponsePayload
     }
+    if (cpoLocation != null && !isPlainJsonObject(cpoLocation)) {
+      return {
+        errorMessage: 'Charging station location must be a JSON object',
+        status: ResponseStatus.FAILURE,
+      } satisfies ResponsePayload
+    }
     if (!this.uiServer.hasChargingStationTemplates(template)) {
       return {
         errorMessage: `Template '${template}' not found`,
         status: ResponseStatus.FAILURE,
       } satisfies ResponsePayload
+    }
+    if (
+      template === 'abl-em4' &&
+      this.uiServer
+        .listChargingStationData()
+        .some(data => data.stationInfo.templateName === 'abl-em4')
+    ) {
+      return {
+        errorMessage:
+          "The existing ABL eM4 station cannot be added twice. Use template 'abl-em4-additional' for another wallbox",
+        status: ResponseStatus.FAILURE,
+      } satisfies ResponsePayload
+    }
+    const chargingStationId = options?.chargingStationId?.trim()
+    const supervisionUser = options?.supervisionUser?.trim()
+    const supervisionPassword = options?.supervisionPassword
+    if (
+      template !== 'abl-em4-additional' &&
+      chargingStationId != null &&
+      chargingStationId.length > 0
+    ) {
+      if (numberOfStations !== 1) {
+        return {
+          errorMessage: 'A custom charging station ID can only be used when adding one station',
+          status: ResponseStatus.FAILURE,
+        } satisfies ResponsePayload
+      }
+      if (!/^[A-Za-z0-9._:-]{1,64}$/.test(chargingStationId)) {
+        return {
+          errorMessage:
+            'Charging station ID must contain 1-64 letters, numbers, dots, underscores, colons, or hyphens',
+          status: ResponseStatus.FAILURE,
+        } satisfies ResponsePayload
+      }
+      if (
+        this.uiServer
+          .listChargingStationData()
+          .some(data => data.stationInfo.chargingStationId === chargingStationId)
+      ) {
+        return {
+          errorMessage: `Charging station ID '${chargingStationId}' already exists`,
+          status: ResponseStatus.FAILURE,
+        } satisfies ResponsePayload
+      }
+      if (options != null) {
+        options.chargingStationId = chargingStationId
+      }
+    }
+    const hasSupervisionUser = (supervisionUser?.length ?? 0) > 0
+    const hasSupervisionPassword = (supervisionPassword?.length ?? 0) > 0
+    if (template !== 'abl-em4-additional' && hasSupervisionUser !== hasSupervisionPassword) {
+      return {
+        errorMessage: 'CPMS username and password must be provided together',
+        status: ResponseStatus.FAILURE,
+      } satisfies ResponsePayload
+    }
+    if (supervisionUser?.includes(':') === true) {
+      return {
+        errorMessage: 'CPMS username must not contain a colon',
+        status: ResponseStatus.FAILURE,
+      } satisfies ResponsePayload
+    }
+    if (options != null && supervisionUser != null) {
+      options.supervisionUser = supervisionUser
+    }
+    const provisioningTemplate = getCpoProvisioningTemplate(template)
+    let nextGeneratedChargingStationSuffix: number | undefined
+    let generatedChargingStationModelId: number | undefined
+    if (provisioningTemplate != null) {
+      const catalog = await getElekeyChargingStationCatalog()
+      const knownChargingStationIds = catalog.identities
+      generatedChargingStationModelId = catalog.modelId
+      for (const data of this.uiServer.listChargingStationData()) {
+        if (data.stationInfo.chargingStationId != null) {
+          knownChargingStationIds.add(data.stationInfo.chargingStationId)
+        }
+      }
+      const highestSuffix = [...knownChargingStationIds].reduce((highest, identity) => {
+        const suffix = getCpoProvisionedIdentitySuffix(identity, provisioningTemplate, {
+          includeProtectedSuffixes: true,
+        })
+        return suffix != null ? Math.max(highest, suffix) : highest
+      }, 0)
+      nextGeneratedChargingStationSuffix = highestSuffix + 1
     }
     const succeededStationInfos: ChargingStationInfo[] = []
     const failedStationInfos: ChargingStationInfo[] = []
@@ -275,12 +526,58 @@ export abstract class AbstractUIService {
     for (let i = 0; i < numberOfStations; i++) {
       let stationInfo: ChargingStationInfo | undefined
       try {
+        let generatedChargingStationId: string | undefined
+        if (nextGeneratedChargingStationSuffix != null) {
+          if (generatedChargingStationModelId == null) {
+            throw new Error('CPO model ID was not resolved for the generated charging station')
+          }
+          for (let attempt = 0; attempt < MAX_CPO_IDENTITY_ATTEMPTS; attempt++) {
+            if (provisioningTemplate == null) {
+              throw new Error('CPO provisioning template was not resolved')
+            }
+            const candidateSuffix = nextGeneratedChargingStationSuffix.toString().padStart(2, '0')
+            const candidateChargingStationId = `${provisioningTemplate.identityPrefix}-${candidateSuffix}`
+            ++nextGeneratedChargingStationSuffix
+            try {
+              await provisionElekeyChargingStation({
+                chargeBoxIdentity: candidateChargingStationId,
+                label: `${provisioningTemplate.label} ${candidateSuffix}`,
+                ...(cpoLocation != null && { location: cpoLocation }),
+                modelId: generatedChargingStationModelId,
+              })
+              generatedChargingStationId = candidateChargingStationId
+              break
+            } catch (error) {
+              if (error instanceof CPOChargeBoxIdentityConflictError) {
+                logger.warn(
+                  `${this.logPrefix(moduleName, 'handleAddChargingStations')} Charging station identity '${candidateChargingStationId}' is still reserved in be.ENERGISED, trying the next suffix`
+                )
+                continue
+              }
+              throw error
+            }
+          }
+          if (generatedChargingStationId == null) {
+            throw new Error(
+              `No free CPO charging station identity found after ${MAX_CPO_IDENTITY_ATTEMPTS.toString()} attempts`
+            )
+          }
+        }
+        const stationOptions: ChargingStationOptions = {
+          ...options,
+          ...(generatedChargingStationId != null && {
+            chargeBoxIdentity: generatedChargingStationId,
+            chargingStationId: generatedChargingStationId,
+            supervisionPassword: options?.supervisionPassword ?? getElekeySupervisionPassword(),
+            supervisionUser: generatedChargingStationId,
+          }),
+        }
         stationInfo = await this.uiServer
           .getBootstrap()
           .addChargingStation(
             this.uiServer.getBootstrap().getLastContiguousIndex(template) + 1,
             `${template}.json`,
-            options
+            stationOptions
           )
         if (stationInfo != null) {
           succeededStationInfos.push(stationInfo)
@@ -289,6 +586,9 @@ export abstract class AbstractUIService {
         err = ensureError(error)
         if (stationInfo != null) {
           failedStationInfos.push(stationInfo)
+        }
+        if (provisioningTemplate != null) {
+          break
         }
       }
     }
@@ -304,21 +604,21 @@ export abstract class AbstractUIService {
     } satisfies ResponsePayload
   }
 
-  private handleListChargingStations (): ResponsePayload {
+  private handleListChargingStations(): ResponsePayload {
     return {
       chargingStations: this.uiServer.listChargingStationData() as JsonType[],
       status: ResponseStatus.SUCCESS,
     } satisfies ResponsePayload
   }
 
-  private handleListTemplates (): ResponsePayload {
+  private handleListTemplates(): ResponsePayload {
     return {
       status: ResponseStatus.SUCCESS,
       templates: this.uiServer.getChargingStationTemplates(),
     } satisfies ResponsePayload
   }
 
-  private handlePerformanceStatistics (): ResponsePayload {
+  private handlePerformanceStatistics(): ResponsePayload {
     if (
       Configuration.getConfigurationSection<StorageConfiguration>(
         ConfigurationSection.performanceStorage
@@ -345,7 +645,7 @@ export abstract class AbstractUIService {
     }
   }
 
-  private handleSimulatorState (): ResponsePayload {
+  private handleSimulatorState(): ResponsePayload {
     try {
       return {
         state: this.uiServer.getBootstrap().getState() as unknown as JsonObject,
@@ -360,7 +660,7 @@ export abstract class AbstractUIService {
     }
   }
 
-  private async handleStartSimulator (): Promise<ResponsePayload> {
+  private async handleStartSimulator(): Promise<ResponsePayload> {
     try {
       await this.uiServer.getBootstrap().start()
       return { status: ResponseStatus.SUCCESS }
@@ -373,7 +673,7 @@ export abstract class AbstractUIService {
     }
   }
 
-  private async handleStopSimulator (): Promise<ResponsePayload> {
+  private async handleStopSimulator(): Promise<ResponsePayload> {
     try {
       await this.uiServer.getBootstrap().stop()
       return { status: ResponseStatus.SUCCESS }
@@ -386,7 +686,7 @@ export abstract class AbstractUIService {
     }
   }
 
-  private sendBroadcastChannelRequest (
+  private sendBroadcastChannelRequest(
     uuid: UUIDv4,
     procedureName: BroadcastChannelProcedureName,
     payload: BroadcastChannelRequestPayload

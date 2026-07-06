@@ -87,11 +87,69 @@
         "
         :shared="true"
       >
+        <span
+          v-if="$route.name === ROUTE_NAMES.ADD_CHARGING_STATIONS"
+          aria-hidden="true"
+          class="button-close-arrow"
+        >
+          ←
+        </span>
         Add Charging Stations
       </ToggleButton>
     </Container>
+    <div class="view-tabs">
+      <button
+        :class="[
+          'view-tabs__button',
+          { 'view-tabs__button--active': state.activeView === 'visual' },
+        ]"
+        type="button"
+        @click="state.activeView = 'visual'"
+      >
+        Visualisierung
+      </button>
+      <button
+        :class="[
+          'view-tabs__button',
+          { 'view-tabs__button--active': state.activeView === 'table' },
+        ]"
+        type="button"
+        @click="state.activeView = 'table'"
+      >
+        Tabelle
+      </button>
+    </div>
+    <div
+      v-if="state.activeView === 'visual' && $chargingStations.length > 1"
+      class="station-selector"
+    >
+      <label for="visual-charging-station">Wallbox</label>
+      <select id="visual-charging-station" v-model="state.selectedChargingStationHashId">
+        <option
+          v-for="chargingStation in $chargingStations"
+          :key="chargingStation.stationInfo.hashId"
+          :value="chargingStation.stationInfo.hashId"
+        >
+          {{ getChargingStationDisplayName(chargingStation) }}
+        </option>
+      </select>
+    </div>
+    <CSVisualPanel
+      v-show="state.activeView === 'visual'"
+      :key="state.renderChargingStations"
+      :charging-station="visualChargingStation"
+      @need-refresh="
+        () => {
+          state.renderAddChargingStations = randomUUID()
+        }
+      "
+    />
     <CSTable
-      v-show="Array.isArray($chargingStations) && $chargingStations.length > 0"
+      v-show="
+        state.activeView === 'table' &&
+        Array.isArray($chargingStations) &&
+        $chargingStations.length > 0
+      "
       :key="state.renderChargingStations"
       :charging-stations="$chargingStations"
       @need-refresh="
@@ -118,6 +176,7 @@ import type {
 import StateButton from '@/components/buttons/StateButton.vue'
 import ToggleButton from '@/components/buttons/ToggleButton.vue'
 import CSTable from '@/components/charging-stations/CSTable.vue'
+import CSVisualPanel from '@/components/charging-stations/CSVisualPanel.vue'
 import Container from '@/components/Container.vue'
 import {
   deleteLocalStorageByKeyPattern,
@@ -143,18 +202,22 @@ const simulatorLabel = (action: string): string =>
   }`
 
 const state = ref<{
+  activeView: 'table' | 'visual'
   gettingChargingStations: boolean
   gettingSimulatorState: boolean
   gettingTemplates: boolean
   renderAddChargingStations: UUIDv4
   renderChargingStations: UUIDv4
+  selectedChargingStationHashId?: string
   uiServerIndex: number
 }>({
+  activeView: 'visual',
   gettingChargingStations: false,
   gettingSimulatorState: false,
   gettingTemplates: false,
   renderAddChargingStations: randomUUID(),
   renderChargingStations: randomUUID(),
+  selectedChargingStationHashId: undefined,
   uiServerIndex: getFromLocalStorage<number>(UI_SERVER_CONFIGURATION_INDEX_KEY, 0),
 })
 
@@ -171,8 +234,35 @@ const $configuration = useConfiguration()
 const $templates = useTemplates()
 const $chargingStations = useChargingStations()
 
+const visualChargingStation = computed(
+  (): ChargingStationData | undefined =>
+    $chargingStations.value.find(
+      chargingStation =>
+        chargingStation.stationInfo.hashId === state.value.selectedChargingStationHashId
+    ) ?? $chargingStations.value[0]
+)
+
+const getChargingStationDisplayName = (chargingStation: ChargingStationData): string => {
+  const identity = chargingStation.stationInfo.chargingStationId ?? chargingStation.stationInfo.hashId
+  const typeName = [
+    chargingStation.stationInfo.chargePointVendor,
+    chargingStation.stationInfo.chargePointModel,
+  ]
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .join(' ')
+  return typeName.length > 0 ? `${typeName} (${identity})` : identity
+}
+
 watch($chargingStations, () => {
   state.value.renderChargingStations = randomUUID()
+  if (
+    !$chargingStations.value.some(
+      chargingStation =>
+        chargingStation.stationInfo.hashId === state.value.selectedChargingStationHashId
+    )
+  ) {
+    state.value.selectedChargingStationHashId = $chargingStations.value[0]?.stationInfo.hashId
+  }
 })
 
 const clearTemplates = (): void => {
@@ -363,5 +453,55 @@ const stopSimulator = (): void => {
 
 .buttons-container > * {
   flex: 1 1 0;
+}
+
+.button-close-arrow {
+  margin-right: var(--spacing-sm);
+}
+
+.view-tabs {
+  display: flex;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-xs);
+}
+
+.view-tabs__button {
+  flex: 1 1 0;
+  min-height: 2.4rem;
+  color: var(--color-text);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-row);
+  cursor: pointer;
+}
+
+.view-tabs__button:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.view-tabs__button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.view-tabs__button--active {
+  color: var(--color-text-on-button);
+  background-color: var(--color-bg-button);
+  border-color: var(--color-accent);
+}
+
+.station-selector {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  color: var(--color-text);
+  background-color: var(--color-bg-surface);
+  border: solid 0.25px var(--color-border-row);
+}
+
+.station-selector select {
+  min-width: min(18rem, 70vw);
+  padding: var(--spacing-md);
 }
 </style>

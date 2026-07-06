@@ -64,7 +64,7 @@ const initializeApp = async (app: AppType, config: ConfigurationData): Promise<v
   app.use(router).use(ToastPlugin).mount('#app')
 }
 
-fetch('/config.json')
+fetch(`${import.meta.env.BASE_URL}config.json`)
   .then(response => {
     if (!response.ok) {
       // TODO: add code for UI notifications or other error handling logic

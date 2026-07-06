@@ -11,5 +11,10 @@ services:
         MAX_OLD_SPACE_SIZE: 768
     networks:
       - ev_network
+    environment:
+      BE_CPO_API_URL: ${BE_CPO_API_URL:-https://elekey.beenergised.cloud/api/cpoapi/v1}
+      BE_CPO_CLIENT_ID: ${BE_CPO_CLIENT_ID:-}
+      BE_CPO_CLIENT_SECRET: ${BE_CPO_CLIENT_SECRET:-}
+      BE_CPO_TOKEN_URL: ${BE_CPO_TOKEN_URL:-https://beenergised-jwtapis.auth.eu-central-1.amazoncognito.com/token}
     ports:
       - 8080:8080

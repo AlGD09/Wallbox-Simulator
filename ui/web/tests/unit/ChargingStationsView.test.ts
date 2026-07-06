@@ -16,7 +16,7 @@ import {
   uiClientKey,
   useUIClient,
 } from '@/composables'
-import { ResponseStatus } from '@/types'
+import { OCPP16AvailabilityType, ResponseStatus } from '@/types'
 import ChargingStationsView from '@/views/ChargingStationsView.vue'
 
 import { toastMock } from '../setup'
@@ -225,6 +225,88 @@ describe('ChargingStationsView', () => {
       const csTable = wrapper.findComponent({ name: 'CSTable' })
       expect(csTable.exists()).toBe(true)
       expect((csTable.element as HTMLElement).style.display).not.toBe('none')
+    })
+  })
+
+  describe('wallbox selector', () => {
+    it('should allow switching between multiple charging stations', async () => {
+      const firstStation = createChargingStationData()
+      firstStation.stationInfo.chargingStationId = 'ABL-EM4-SIM-01'
+      firstStation.stationInfo.hashId = 'station-01'
+      const secondStation = createChargingStationData()
+      secondStation.stationInfo.chargingStationId = 'ABL-EM4-SIM-02'
+      secondStation.stationInfo.hashId = 'station-02'
+
+      const wrapper = mountView({ chargingStations: [firstStation, secondStation] })
+      const selector = wrapper.find('#visual-charging-station')
+      const options = selector.findAll('option')
+
+      expect(options.map(option => option.text())).toEqual([
+        'ABL-EM4-SIM-01',
+        'ABL-EM4-SIM-02',
+      ])
+      await selector.setValue('station-02')
+      expect((selector.element as HTMLSelectElement).value).toBe('station-02')
+    })
+
+    it('should render an inoperative connector with a white LED ring', () => {
+      const chargingStation = createChargingStationData()
+      const connector = chargingStation.connectors?.[0]?.connectorStatus
+      expect(connector).toBeDefined()
+      if (connector != null) {
+        connector.availability = OCPP16AvailabilityType.INOPERATIVE
+      }
+
+      const wrapper = mountView({ chargingStations: [chargingStation] })
+
+      expect(wrapper.find('.wallbox').classes()).toContain('wallbox--inactive')
+      expect(wrapper.find('.wallbox__led').attributes('aria-label')).toBe('Inoperative')
+    })
+
+    it('should show cumulative energy while no transaction is active', () => {
+      const chargingStation = createChargingStationData()
+      const connector = chargingStation.connectors?.[0]?.connectorStatus
+      expect(connector).toBeDefined()
+      if (connector != null) {
+        connector.energyActiveImportRegisterValue = 189.23
+        connector.transactionEnergyActiveImportRegisterValue = 0
+        connector.transactionStarted = false
+      }
+
+      const wrapper = mountView({ chargingStations: [chargingStation] })
+
+      expect(wrapper.text()).toContain('189 Wh')
+    })
+
+    it('should show transaction energy while a transaction is active', () => {
+      const chargingStation = createChargingStationData()
+      const connector = chargingStation.connectors?.[0]?.connectorStatus
+      expect(connector).toBeDefined()
+      if (connector != null) {
+        connector.energyActiveImportRegisterValue = 500
+        connector.transactionEnergyActiveImportRegisterValue = 122
+        connector.transactionStarted = true
+      }
+
+      const wrapper = mountView({ chargingStations: [chargingStation] })
+
+      expect(wrapper.text()).toContain('122 Wh')
+    })
+
+    it('should show accumulated energy after a remote start', () => {
+      const chargingStation = createChargingStationData()
+      const connector = chargingStation.connectors?.[0]?.connectorStatus
+      expect(connector).toBeDefined()
+      if (connector != null) {
+        connector.transactionRemoteStarted = true
+        connector.transactionStarted = true
+        connector.transactionEnergyActiveImportRegisterValue = 550
+      }
+
+      const wrapper = mountView({ chargingStations: [chargingStation] })
+
+      expect(wrapper.text()).toContain('Remote Start')
+      expect(wrapper.text()).toContain('550 Wh')
     })
   })
 

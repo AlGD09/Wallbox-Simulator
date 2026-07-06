@@ -425,8 +425,22 @@ export const setChargingStationOptions = (
   stationInfo: ChargingStationInfo,
   options?: ChargingStationOptions
 ): ChargingStationInfo => {
+  if (options?.chargingStationId != null) {
+    stationInfo.chargingStationId = options.chargingStationId
+    stationInfo.hashId = hash(
+      Constants.DEFAULT_HASH_ALGORITHM,
+      `${stationInfo.hashId ?? ''}:${options.chargingStationId}`,
+      'hex'
+    )
+  }
   if (options?.supervisionUrls != null) {
     stationInfo.supervisionUrls = options.supervisionUrls
+  }
+  if (options?.supervisionUser != null) {
+    stationInfo.supervisionUser = options.supervisionUser
+  }
+  if (options?.supervisionPassword != null) {
+    stationInfo.supervisionPassword = options.supervisionPassword
   }
   if (options?.persistentConfiguration != null) {
     stationInfo.stationInfoPersistentConfiguration = options.persistentConfiguration
@@ -495,6 +509,7 @@ export const initializeConnectorsMapStatus = (
 export const resetAuthorizeConnectorStatus = (connectorStatus: ConnectorStatus): void => {
   connectorStatus.idTagLocalAuthorized = false
   connectorStatus.idTagAuthorized = false
+  delete connectorStatus.idTagRejected
   delete connectorStatus.localAuthorizeIdTag
   delete connectorStatus.authorizeIdTag
 }
@@ -619,8 +634,8 @@ export const createSerialNumber = (
   }
   const serialNumberSuffix = params.randomSerialNumber
     ? getRandomSerialNumberSuffix({
-      upperCase: params.randomSerialNumberUpperCase,
-    })
+        upperCase: params.randomSerialNumberUpperCase,
+      })
     : ''
   isNotEmptyString(stationTemplate.chargePointSerialNumberPrefix) &&
     (stationInfo.chargePointSerialNumber = `${stationTemplate.chargePointSerialNumberPrefix}${serialNumberSuffix}`)
@@ -803,10 +818,10 @@ const buildChargingProfilesLimit = (
       return chargingSchedule.chargingRateUnit === ChargingRateUnitType.WATT
         ? limit
         : ACElectricUtils.powerTotal(
-          chargingStation.getNumberOfPhases(),
-          chargingStation.getVoltageOut(),
-          limit
-        )
+            chargingStation.getNumberOfPhases(),
+            chargingStation.getVoltageOut(),
+            limit
+          )
     case CurrentType.DC:
       return chargingSchedule.chargingRateUnit === ChargingRateUnitType.WATT
         ? limit
@@ -923,6 +938,7 @@ const initializeConnectorStatus = (connectorStatus: ConnectorStatus): void => {
   connectorStatus.availability = AvailabilityType.Operative
   connectorStatus.idTagLocalAuthorized = false
   connectorStatus.idTagAuthorized = false
+  delete connectorStatus.idTagRejected
   connectorStatus.transactionRemoteStarted = false
   connectorStatus.transactionStarted = false
   connectorStatus.energyActiveImportRegisterValue = 0

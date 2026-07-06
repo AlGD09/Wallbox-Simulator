@@ -5,17 +5,11 @@
         Charging Stations
       </caption>
       <colgroup>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
-        <col>
+        <col class="cs-table__col--station">
+        <col class="cs-table__col--connection">
+        <col class="cs-table__col--supervision">
+        <col class="cs-table__col--device">
+        <col class="cs-table__col--actions">
         <col class="cs-table__col--connectors">
       </colgroup>
       <thead class="cs-table__head">
@@ -24,61 +18,25 @@
             class="cs-table__column"
             scope="col"
           >
-            Name
+            Station
           </th>
           <th
             class="cs-table__column"
             scope="col"
           >
-            Started
+            Connection
           </th>
           <th
             class="cs-table__column"
             scope="col"
           >
-            Supervision Url
+            Supervision
           </th>
           <th
             class="cs-table__column"
             scope="col"
           >
-            WebSocket State
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            Registration Status
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            OCPP Version
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            Template
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            Vendor
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            Model
-          </th>
-          <th
-            class="cs-table__column"
-            scope="col"
-          >
-            Firmware
+            Device
           </th>
           <th
             class="cs-table__column"
@@ -120,14 +78,18 @@ const $emit = defineEmits(['need-refresh'])
 
 <style scoped>
 .cs-table__wrapper {
+  max-width: 100%;
   overflow-x: auto;
+  border: solid 0.25px var(--color-border);
+  border-radius: 0.35rem;
+  scrollbar-gutter: stable;
 }
 
 .cs-table {
   width: 100%;
+  min-width: 84rem;
   table-layout: fixed;
   background-color: var(--color-bg-surface);
-  border: solid 0.25px var(--color-border);
   border-collapse: collapse;
   empty-cells: show;
 }
@@ -135,13 +97,19 @@ const $emit = defineEmits(['need-refresh'])
 .cs-table__caption {
   color: var(--color-text-strong);
   background-color: var(--color-bg-caption);
-  font-size: 1.5rem;
+  font-size: clamp(1.15rem, 2vw, 1.5rem);
   font-weight: bold;
-  padding: 0.5rem;
+  padding: 0.65rem 1rem;
 }
 
 .cs-table__head .cs-table__row {
   background-color: var(--color-bg-header);
+}
+
+.cs-table__head {
+  position: sticky;
+  z-index: 4;
+  top: 0;
 }
 
 :deep(.cs-table__row) {
@@ -153,18 +121,49 @@ const $emit = defineEmits(['need-refresh'])
 }
 
 :deep(.cs-table__column) {
-  text-align: center;
+  padding: 0.75rem;
+  text-align: left;
   vertical-align: middle;
-  padding: 0.25rem;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.cs-table__col--station {
+  width: 11%;
+}
+
+.cs-table__col--connection {
+  width: 13%;
+}
+
+.cs-table__col--supervision {
+  width: 15%;
+}
+
+.cs-table__col--device {
+  width: 11%;
+}
+
+.cs-table__col--actions {
+  width: 12%;
 }
 
 .cs-table__col--connectors {
-  width: 33%;
+  width: 38%;
 }
 
 :deep(.cs-table__connectors-column) {
   vertical-align: top;
   padding: 0;
+}
+
+@media (max-width: 900px) {
+  .cs-table {
+    min-width: 76rem;
+  }
+
+  :deep(.cs-table__column) {
+    padding: 0.6rem;
+  }
 }
 </style>

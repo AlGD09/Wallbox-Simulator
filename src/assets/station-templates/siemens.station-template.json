@@ -2,13 +2,18 @@
   "idTagsFile": "idtags.json",
   "baseName": "CS-SIEMENS",
   "fixedName": true,
-  "chargePointModel": "SIEMENSXX213",
-  "chargePointVendor": "SIEMENS",
+  "chargePointModel": "ccbox",
+  "chargePointVendor": "Siemens",
   "power": 44160,
   "powerUnit": "W",
   "numberOfConnectors": 2,
   "randomConnectors": false,
   "voltageOut": 240,
+  "beginEndMeterValues": true,
+  "meteringPerTransaction": true,
+  "transactionDataMeterValues": true,
+  "mainVoltageMeterValues": true,
+  "phaseLineToLineVoltageMeterValues": false,
   "Configuration": {
     "configurationKey": [
       {
@@ -19,7 +24,7 @@
       {
         "key": "MeterValueSampleInterval",
         "readonly": false,
-        "value": "30"
+        "value": "10"
       },
       {
         "key": "SupportedFeatureProfiles",

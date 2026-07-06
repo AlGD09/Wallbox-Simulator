@@ -236,11 +236,15 @@ export interface ChargingStationOcppConfiguration extends JsonObject {
 export interface ChargingStationOptions extends JsonObject {
   autoRegister?: boolean
   autoStart?: boolean
+  chargeBoxIdentity?: string
+  chargingStationId?: string
   enableStatistics?: boolean
   ocppStrictCompliance?: boolean
   persistentConfiguration?: boolean
   stopTransactionsOnStopped?: boolean
+  supervisionPassword?: string
   supervisionUrls?: string | string[]
+  supervisionUser?: string
 }
 
 export interface ConfigurationKey extends OCPPConfigurationKey {
@@ -261,6 +265,7 @@ export interface ConnectorStatus extends JsonObject {
   energyActiveImportRegisterValue?: number // In Wh
   idTagAuthorized?: boolean
   idTagLocalAuthorized?: boolean
+  idTagRejected?: boolean
   localAuthorizeIdTag?: string
   locked?: boolean
   status?: ChargePointStatus

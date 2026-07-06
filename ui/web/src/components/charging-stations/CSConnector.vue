@@ -16,51 +16,53 @@
       {{ atgStatus?.start === true ? 'Yes' : 'No' }}
     </td>
     <td class="connectors-table__column">
-      <StateButton
-        :active="connector.locked === true"
-        :off="() => unlockConnector()"
-        off-label="Unlock"
-        :on="() => lockConnector()"
-        on-label="Lock"
-      />
-      <ToggleButton
-        v-if="connector.transactionStarted !== true"
-        :id="`${hashId}-${evseId ?? 0}-${connectorId}-start-transaction`"
-        :off="
-          () => {
-            $router.push({ name: ROUTE_NAMES.CHARGING_STATIONS })
-          }
-        "
-        :on="
-          () => {
-            $router.push({
-              name: ROUTE_NAMES.START_TRANSACTION,
-              params: { hashId, chargingStationId, connectorId },
-              query: {
-                ...(evseId != null ? { evseId: String(evseId) } : {}),
-                ...(ocppVersion != null ? { ocppVersion } : {}),
-              },
-            })
-          }
-        "
-        :shared="true"
-        @clicked="$emit('need-refresh')"
-      >
-        Start Transaction
-      </ToggleButton>
-      <Button
-        v-else
-        @click="stopTransaction()"
-      >
-        Stop Transaction
-      </Button>
-      <StateButton
-        :active="atgStatus?.start === true"
-        :off="() => stopAutomaticTransactionGenerator()"
-        off-label="Stop ATG"
-        :on="() => startAutomaticTransactionGenerator()"
-        on-label="Start ATG"
-      />
+      <div class="connector-actions">
+        <StateButton
+          :active="connector.locked === true"
+          :off="() => unlockConnector()"
+          off-label="Unlock"
+          :on="() => lockConnector()"
+          on-label="Lock"
+        />
+        <ToggleButton
+          v-if="connector.transactionStarted !== true"
+          :id="`${hashId}-${evseId ?? 0}-${connectorId}-start-transaction`"
+          :off="
+            () => {
+              $router.push({ name: ROUTE_NAMES.CHARGING_STATIONS })
+            }
+          "
+          :on="
+            () => {
+              $router.push({
+                name: ROUTE_NAMES.START_TRANSACTION,
+                params: { hashId, chargingStationId, connectorId },
+                query: {
+                  ...(evseId != null ? { evseId: String(evseId) } : {}),
+                  ...(ocppVersion != null ? { ocppVersion } : {}),
+                },
+              })
+            }
+          "
+          :shared="true"
+          @clicked="$emit('need-refresh')"
+        >
+          Start Transaction
+        </ToggleButton>
+        <Button
+          v-else
+          @click="stopTransaction()"
+        >
+          Stop Transaction
+        </Button>
+        <StateButton
+          :active="atgStatus?.start === true"
+          :off="() => stopAutomaticTransactionGenerator()"
+          off-label="Stop ATG"
+          :on="() => startAutomaticTransactionGenerator()"
+          on-label="Start ATG"
+        />
+      </div>
     </td>
   </tr>
 </template>
@@ -136,3 +138,25 @@ const stopAutomaticTransactionGenerator = (): void => {
   )
 }
 </script>
+
+<style scoped>
+.connectors-table__column {
+  padding: 0.65rem 0.4rem;
+  line-height: 1.3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.connector-actions {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.connector-actions :deep(.button) {
+  min-height: 2.1rem;
+  padding: 0.3rem 0.4rem;
+  line-height: 1.1;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+</style>

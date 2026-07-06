@@ -1,17 +1,19 @@
 {
-  "supervisionUrls": ["ws://server:8010/OCPP16/5c866e81a2d9593de43efdb4"],
-  "supervisionUrlDistribution": "round-robin",
+  "supervisionUrls": ["wss://elekey.public.ocpp-broker.com/ocpp/cp/socket/16"],
+  "supervisionUrlDistribution": "charging-station-affinity",
   "log": {
     "file": "/dev/stdout",
     "errorFile": "/dev/stderr",
-    "console": false,
+    "console": true,
     "rotate": false
   },
   "worker": {
     "processType": "workerSet",
-    "elementsPerWorker": 1,
-    "poolMinSize": 4,
-    "poolMaxSize": 16
+    "startDelay": 0,
+    "elementAddDelay": 0,
+    "elementsPerWorker": "all",
+    "poolMinSize": 1,
+    "poolMaxSize": 1
   },
   "uiServer": {
     "enabled": true,
@@ -28,11 +30,11 @@
   },
   "stationTemplateUrls": [
     {
-      "file": "siemens.station-template.json",
-      "numberOfStations": 0
+      "file": "abl-em4.json",
+      "numberOfStations": 1
     },
     {
-      "file": "keba.station-template.json",
+      "file": "abl-em4-additional.json",
       "numberOfStations": 0
     },
     {
@@ -40,7 +42,11 @@
       "numberOfStations": 0
     },
     {
-      "file": "evlink.station-template.json",
+      "file": "chargex.station-template.json",
+      "numberOfStations": 0
+    },
+    {
+      "file": "keba.station-template.json",
       "numberOfStations": 0
     },
     {
@@ -48,8 +54,8 @@
       "numberOfStations": 0
     },
     {
-      "file": "virtual-simple-atg.station-template.json",
-      "numberOfStations": 10
+      "file": "siemens.station-template.json",
+      "numberOfStations": 0
     }
   ]
 }

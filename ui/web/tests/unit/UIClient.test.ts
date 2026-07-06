@@ -430,6 +430,24 @@ describe('UIClient', () => {
         template: 'template.json',
       })
     })
+
+    it('should include optional CPO location when provided', async () => {
+      const client = UIClient.getInstance(createUIServerConfig())
+      // @ts-expect-error — accessing private method for testing
+      const spy = vi.spyOn(client, 'sendRequest').mockResolvedValue({
+        status: ResponseStatus.SUCCESS,
+      })
+      const cpoLocation = { city: 'Karlsruhe', country: 'DE' }
+
+      await client.addChargingStations('template.json', 1, undefined, cpoLocation)
+
+      expect(spy).toHaveBeenCalledWith(ProcedureName.ADD_CHARGING_STATIONS, {
+        cpoLocation,
+        numberOfStations: 1,
+        options: undefined,
+        template: 'template.json',
+      })
+    })
   })
 
   describe('event listener management', () => {

@@ -1,79 +1,107 @@
 <template>
   <tr class="cs-table__row">
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.chargingStationId }}
+    <td class="cs-table__column cs-table__column--station">
+      <strong class="station-name">
+        {{ chargingStation.stationInfo.chargingStationId }}
+      </strong>
+      <span class="station-meta">
+        {{ chargingStation.stationInfo.templateName }}
+      </span>
     </td>
-    <td class="cs-table__column">
-      {{ chargingStation.started === true ? 'Yes' : 'No' }}
+    <td class="cs-table__column cs-table__column--connection">
+      <dl class="station-facts">
+        <div>
+          <dt>Simulator</dt>
+          <dd data-testid="started-state">
+            {{ chargingStation.started === true ? 'Running' : 'Stopped' }}
+          </dd>
+        </div>
+        <div>
+          <dt>WebSocket</dt>
+          <dd data-testid="websocket-state">
+            {{ getWebSocketStateName(chargingStation.wsState) }}
+          </dd>
+        </div>
+        <div>
+          <dt>Registration</dt>
+          <dd data-testid="registration-state">
+            {{ chargingStation.bootNotificationResponse?.status ?? EMPTY_VALUE_PLACEHOLDER }}
+          </dd>
+        </div>
+        <div>
+          <dt>OCPP</dt>
+          <dd>{{ chargingStation.stationInfo.ocppVersion ?? EMPTY_VALUE_PLACEHOLDER }}</dd>
+        </div>
+      </dl>
     </td>
-    <td class="cs-table__column">
-      {{ getSupervisionUrl() }}
+    <td class="cs-table__column cs-table__column--supervision">
+      <span class="supervision-url" :title="chargingStation.supervisionUrl">
+        {{ getSupervisionUrl() }}
+      </span>
     </td>
-    <td class="cs-table__column">
-      {{ getWebSocketStateName(chargingStation.wsState) }}
+    <td class="cs-table__column cs-table__column--device">
+      <strong class="device-name">
+        {{ chargingStation.stationInfo.chargePointVendor }}
+        {{ chargingStation.stationInfo.chargePointModel }}
+      </strong>
+      <span class="station-meta" data-testid="firmware-version">
+        Firmware {{ chargingStation.stationInfo.firmwareVersion ?? EMPTY_VALUE_PLACEHOLDER }}
+      </span>
     </td>
-    <td class="cs-table__column">
-      {{ chargingStation.bootNotificationResponse?.status ?? EMPTY_VALUE_PLACEHOLDER }}
-    </td>
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.ocppVersion ?? EMPTY_VALUE_PLACEHOLDER }}
-    </td>
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.templateName }}
-    </td>
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.chargePointVendor }}
-    </td>
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.chargePointModel }}
-    </td>
-    <td class="cs-table__column">
-      {{ chargingStation.stationInfo.firmwareVersion ?? EMPTY_VALUE_PLACEHOLDER }}
-    </td>
-    <td class="cs-table__column">
-      <StateButton
-        :active="chargingStation.started === true"
-        :off="() => stopChargingStation()"
-        off-label="Stop Charging Station"
-        :on="() => startChargingStation()"
-        on-label="Start Charging Station"
-      />
-      <StateButton
-        :active="isWebSocketOpen"
-        :off="() => closeConnection()"
-        off-label="Close Connection"
-        :on="() => openConnection()"
-        on-label="Open Connection"
-      />
-      <ToggleButton
-        :id="`${chargingStation.stationInfo.hashId}-set-supervision-url`"
-        :off="
-          () => {
-            $router.push({ name: ROUTE_NAMES.CHARGING_STATIONS })
-          }
-        "
-        :on="
-          () => {
-            $router.push({
-              name: ROUTE_NAMES.SET_SUPERVISION_URL,
-              params: {
-                hashId: chargingStation.stationInfo.hashId,
-                chargingStationId: chargingStation.stationInfo.chargingStationId,
-              },
-            })
-          }
-        "
-        :shared="true"
-        @clicked="$emit('need-refresh')"
-      >
-        Set Supervision Url
-      </ToggleButton>
-      <Button @click="deleteChargingStation()">
-        Delete Charging Station
-      </Button>
+    <td class="cs-table__column cs-table__column--actions">
+      <div class="station-actions">
+        <StateButton
+          :active="chargingStation.started === true"
+          :off="() => stopChargingStation()"
+          off-label="Stop Charging Station"
+          :on="() => startChargingStation()"
+          on-label="Start Charging Station"
+        />
+        <StateButton
+          :active="isWebSocketOpen"
+          :off="() => closeConnection()"
+          off-label="Close Connection"
+          :on="() => openConnection()"
+          on-label="Open Connection"
+        />
+        <ToggleButton
+          :id="`${chargingStation.stationInfo.hashId}-set-supervision-url`"
+          :off="
+            () => {
+              $router.push({ name: ROUTE_NAMES.CHARGING_STATIONS })
+            }
+          "
+          :on="
+            () => {
+              $router.push({
+                name: ROUTE_NAMES.SET_SUPERVISION_URL,
+                params: {
+                  hashId: chargingStation.stationInfo.hashId,
+                  chargingStationId: chargingStation.stationInfo.chargingStationId,
+                },
+              })
+            }
+          "
+          :shared="true"
+          @clicked="$emit('need-refresh')"
+        >
+          Set Supervision URL
+        </ToggleButton>
+        <Button @click="deleteChargingStation()">
+          Delete Charging Station
+        </Button>
+      </div>
     </td>
     <td class="cs-table__connectors-column">
       <table class="connectors-table">
+        <colgroup>
+          <col class="connectors-table__col--identifier">
+          <col class="connectors-table__col--status">
+          <col class="connectors-table__col--locked">
+          <col class="connectors-table__col--transaction">
+          <col class="connectors-table__col--atg">
+          <col class="connectors-table__col--actions">
+        </colgroup>
         <thead class="connectors-table__head">
           <tr class="connectors-table__row">
             <th
@@ -104,7 +132,7 @@
               class="connectors-table__column"
               scope="col"
             >
-              ATG Started
+              <span title="Automatic transaction generator">ATG</span>
             </th>
             <th
               class="connectors-table__column"
@@ -266,8 +294,94 @@ const deleteChargingStation = (): void => {
 }
 
 :deep(.connectors-table__column) {
-  text-align: center;
+  padding: 0.65rem 0.4rem;
+  text-align: left;
   vertical-align: middle;
-  padding: 0.25rem;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.connectors-table__col--identifier {
+  width: 13%;
+}
+
+.connectors-table__col--status {
+  width: 17%;
+}
+
+.connectors-table__col--locked {
+  width: 12%;
+}
+
+.connectors-table__col--transaction {
+  width: 17%;
+}
+
+.connectors-table__col--atg {
+  width: 10%;
+}
+
+.connectors-table__col--actions {
+  width: 31%;
+}
+
+.station-name,
+.device-name {
+  display: block;
+  color: var(--color-text-strong);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.station-meta {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.station-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.station-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.station-facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.station-facts dd {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-weight: 600;
+  text-align: right;
+}
+
+.supervision-url {
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.station-actions {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.station-actions :deep(.button) {
+  min-height: 2.35rem;
+  padding: 0.35rem 0.5rem;
+  line-height: 1.15;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 </style>

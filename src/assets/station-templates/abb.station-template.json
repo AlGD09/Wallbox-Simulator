@@ -1,7 +1,7 @@
 {
   "idTagsFile": "idtags.json",
   "baseName": "CS-ABB",
-  "chargePointModel": "MD_TERRA_53",
+  "chargePointModel": "Terra 53 C",
   "chargePointVendor": "ABB",
   "firmwareVersionPattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
   "firmwareVersion": "4.0.4.22",
@@ -13,6 +13,11 @@
   "useConnectorId0": true,
   "randomConnectors": false,
   "resetTime": 30,
+  "beginEndMeterValues": true,
+  "meteringPerTransaction": true,
+  "transactionDataMeterValues": true,
+  "mainVoltageMeterValues": true,
+  "phaseLineToLineVoltageMeterValues": false,
   "enableStatistics": false,
   "Configuration": {
     "configurationKey": [
@@ -24,7 +29,7 @@
       {
         "key": "MeterValueSampleInterval",
         "readonly": false,
-        "value": "30"
+        "value": "10"
       },
       {
         "key": "SupportedFeatureProfiles",

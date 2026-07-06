@@ -96,7 +96,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
   /**
    * Constructs an OCPP 1.6 Response Service instance with response handlers and validators.
    */
-  public constructor () {
+  public constructor() {
     super(OCPPVersion.VERSION_16)
     this.responseHandlers = new Map<RequestCommand, ResponseHandler>([
       [
@@ -146,14 +146,14 @@ export class OCPP16ResponseService extends OCPPResponseService {
    * @param commandName - Request command to check
    * @returns Whether the command is supported
    */
-  protected isRequestCommandSupported (
+  protected isRequestCommandSupported(
     chargingStation: ChargingStation,
     commandName: RequestCommand
   ): boolean {
     return isRequestCommandSupported(chargingStation, commandName as OCPP16RequestCommand)
   }
 
-  private handleResponseAuthorize (
+  private handleResponseAuthorize(
     chargingStation: ChargingStation,
     payload: OCPP16AuthorizeResponse,
     requestPayload: OCPP16AuthorizeRequest
@@ -170,19 +170,23 @@ export class OCPP16ResponseService extends OCPPResponseService {
       if (authorizeConnectorStatus != null) {
         if (payload.idTagInfo.status === OCPP16AuthorizationStatus.ACCEPTED) {
           authorizeConnectorStatus.idTagAuthorized = true
+          delete authorizeConnectorStatus.idTagRejected
           logger.debug(
             `${chargingStation.logPrefix()} ${moduleName}.handleResponseAuthorize: idTag '${truncateId(
               requestPayload.idTag
             )}' accepted on connector id ${authorizeConnectorId.toString()}`
           )
+          chargingStation.emitChargingStationEvent(ChargingStationEvents.updated)
         } else {
           authorizeConnectorStatus.idTagAuthorized = false
+          authorizeConnectorStatus.idTagRejected = true
           delete authorizeConnectorStatus.authorizeIdTag
           logger.debug(
             `${chargingStation.logPrefix()} ${moduleName}.handleResponseAuthorize: idTag '${truncateId(
               requestPayload.idTag
             )}' rejected with status '${payload.idTagInfo.status}'`
           )
+          chargingStation.emitChargingStationEvent(ChargingStationEvents.updated)
         }
       }
     } else {
@@ -199,7 +203,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
     )
   }
 
-  private handleResponseBootNotification (
+  private handleResponseBootNotification(
     chargingStation: ChargingStation,
     payload: OCPP16BootNotificationResponse
   ): void {
@@ -256,7 +260,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
     }
   }
 
-  private async handleResponseStartTransaction (
+  private async handleResponseStartTransaction(
     chargingStation: ChargingStation,
     payload: OCPP16StartTransactionResponse,
     requestPayload: OCPP16StartTransactionRequest
@@ -374,6 +378,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
     }
 
     if (payload.idTagInfo.status === OCPP16AuthorizationStatus.ACCEPTED) {
+      delete connectorStatus.idTagRejected
       connectorStatus.transactionStarted = true
       connectorStatus.transactionStart = requestPayload.timestamp
       connectorStatus.transactionId = payload.transactionId
@@ -468,6 +473,8 @@ export class OCPP16ResponseService extends OCPPResponseService {
         }`
       )
       await this.resetConnectorOnStartTransactionError(chargingStation, connectorId)
+      connectorStatus.idTagRejected = true
+      chargingStation.emitChargingStationEvent(ChargingStationEvents.updated)
     }
     OCPP16ServiceUtils.updateAuthorizationCache(
       chargingStation,
@@ -476,7 +483,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
     )
   }
 
-  private async handleResponseStopTransaction (
+  private async handleResponseStopTransaction(
     chargingStation: ChargingStation,
     payload: OCPP16StopTransactionResponse,
     requestPayload: OCPP16StopTransactionRequest
@@ -564,7 +571,7 @@ export class OCPP16ResponseService extends OCPPResponseService {
     }
   }
 
-  private async resetConnectorOnStartTransactionError (
+  private async resetConnectorOnStartTransactionError(
     chargingStation: ChargingStation,
     connectorId: number
   ): Promise<void> {

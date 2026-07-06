@@ -28,18 +28,13 @@ describe('CSTable', () => {
     it('should render all column headers', () => {
       const wrapper = mountCSTable()
       const text = wrapper.text()
-      expect(text).toContain('Name')
-      expect(text).toContain('Started')
-      expect(text).toContain('Supervision Url')
-      expect(text).toContain('WebSocket State')
-      expect(text).toContain('Registration Status')
-      expect(text).toContain('OCPP Version')
-      expect(text).toContain('Template')
-      expect(text).toContain('Vendor')
-      expect(text).toContain('Model')
-      expect(text).toContain('Firmware')
+      expect(text).toContain('Station')
+      expect(text).toContain('Connection')
+      expect(text).toContain('Supervision')
+      expect(text).toContain('Device')
       expect(text).toContain('Actions')
       expect(text).toContain('Connector(s)')
+      expect(wrapper.findAll('.cs-table__head th')).toHaveLength(6)
     })
 
     it('should render table caption', () => {

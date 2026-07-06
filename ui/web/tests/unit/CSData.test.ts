@@ -61,16 +61,14 @@ describe('CSData', () => {
       expect(wrapper.text()).toContain('CS-TEST-001')
     })
 
-    it('should display started status as Yes when started', () => {
+    it('should display started status as Running when started', () => {
       const wrapper = mountCSData(createChargingStationData({ started: true }))
-      const cells = wrapper.findAll('td')
-      expect(cells[1].text()).toBe('Yes')
+      expect(wrapper.find('[data-testid="started-state"]').text()).toBe('Running')
     })
 
-    it('should display started status as No when not started', () => {
+    it('should display started status as Stopped when not started', () => {
       const wrapper = mountCSData(createChargingStationData({ started: false }))
-      const cells = wrapper.findAll('td')
-      expect(cells[1].text()).toBe('No')
+      expect(wrapper.find('[data-testid="started-state"]').text()).toBe('Stopped')
     })
 
     it('should display template name', () => {
@@ -94,26 +92,26 @@ describe('CSData', () => {
         stationInfo: createStationInfo({ firmwareVersion: undefined }),
       })
       const wrapper = mountCSData(station)
-      const cells = wrapper.findAll('td')
-      expect(cells[9].text()).toBe(EMPTY_VALUE_PLACEHOLDER)
+      expect(wrapper.find('[data-testid="firmware-version"]').text()).toContain(
+        EMPTY_VALUE_PLACEHOLDER
+      )
     })
 
     it('should display WebSocket state as Open when OPEN', () => {
       const wrapper = mountCSData(createChargingStationData({ wsState: WebSocket.OPEN }))
-      const cells = wrapper.findAll('td')
-      expect(cells[3].text()).toBe('Open')
+      expect(wrapper.find('[data-testid="websocket-state"]').text()).toBe('Open')
     })
 
     it('should display WebSocket state as Closed when CLOSED', () => {
       const wrapper = mountCSData(createChargingStationData({ wsState: WebSocket.CLOSED }))
-      const cells = wrapper.findAll('td')
-      expect(cells[3].text()).toBe('Closed')
+      expect(wrapper.find('[data-testid="websocket-state"]').text()).toBe('Closed')
     })
 
     it('should display WebSocket state as Ø for undefined state', () => {
       const wrapper = mountCSData(createChargingStationData({ wsState: undefined }))
-      const cells = wrapper.findAll('td')
-      expect(cells[3].text()).toBe(EMPTY_VALUE_PLACEHOLDER)
+      expect(wrapper.find('[data-testid="websocket-state"]').text()).toBe(
+        EMPTY_VALUE_PLACEHOLDER
+      )
     })
 
     it('should display registration status', () => {
@@ -124,8 +122,9 @@ describe('CSData', () => {
     it('should display Ø when no boot notification response', () => {
       const station = createChargingStationData({ bootNotificationResponse: undefined })
       const wrapper = mountCSData(station)
-      const cells = wrapper.findAll('td')
-      expect(cells[4].text()).toBe(EMPTY_VALUE_PLACEHOLDER)
+      expect(wrapper.find('[data-testid="registration-state"]').text()).toBe(
+        EMPTY_VALUE_PLACEHOLDER
+      )
     })
 
     it('should display WebSocket state as Connecting when CONNECTING', () => {
@@ -151,8 +150,7 @@ describe('CSData', () => {
         supervisionUrl: 'ws://my.host.example.com:9000/path',
       })
       const wrapper = mountCSData(station)
-      const cells = wrapper.findAll('td')
-      const supervisionText = cells[2].text()
+      const supervisionText = wrapper.find('.supervision-url').text()
       expect(supervisionText).toContain('\u200b')
     })
   })

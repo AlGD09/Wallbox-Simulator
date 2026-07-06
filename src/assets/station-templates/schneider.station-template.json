@@ -3,7 +3,7 @@
   "supervisionUrlOcppKey": "ocppcentraladdress",
   "idTagsFile": "idtags.json",
   "baseName": "CS-SCHNEIDER",
-  "chargePointModel": "MONOBLOCK",
+  "chargePointModel": "none",
   "chargePointVendor": "Schneider Electric",
   "chargeBoxSerialNumberPrefix": "EV.2S22P44",
   "firmwareVersionPattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
@@ -14,6 +14,11 @@
   "randomConnectors": false,
   "voltageOut": 231,
   "amperageLimitationOcppKey": "maxintensitysocket",
+  "beginEndMeterValues": true,
+  "meteringPerTransaction": true,
+  "transactionDataMeterValues": true,
+  "mainVoltageMeterValues": true,
+  "phaseLineToLineVoltageMeterValues": false,
   "Configuration": {
     "configurationKey": [
       {
@@ -24,7 +29,7 @@
       {
         "key": "MeterValueSampleInterval",
         "readonly": false,
-        "value": "30"
+        "value": "10"
       },
       {
         "key": "SupportedFeatureProfiles",

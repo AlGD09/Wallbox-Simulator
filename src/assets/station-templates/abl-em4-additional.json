@@ -1,0 +1,134 @@
+{
+  "supervisionUrls": ["wss://elekey.public.ocpp-broker.com/ocpp/cp/socket/16"],
+  "supervisionPassword": "QAyIIPeyNXRapEAYydVx",
+  "idTagsFile": "idtags.json",
+  "autoStart": false,
+  "ocppVersion": "1.6",
+  "ocppProtocol": "json",
+  "ocppStrictCompliance": true,
+  "ocppPersistentConfiguration": true,
+  "stationInfoPersistentConfiguration": true,
+  "automaticTransactionGeneratorPersistentConfiguration": true,
+  "baseName": "ABL-EM4-SIM",
+  "fixedName": false,
+  "chargePointVendor": "ABL",
+  "chargePointModel": "eM4 Single",
+  "chargePointSerialNumberPrefix": "ABL-SIM-",
+  "meterSerialNumberPrefix": "MTR-",
+  "firmwareVersion": "2.1.0",
+  "power": 22,
+  "powerUnit": "kW",
+  "currentOutType": "AC",
+  "voltageOut": 400,
+  "numberOfPhases": 3,
+  "numberOfConnectors": 1,
+  "resetTime": 20,
+  "autoRegister": true,
+  "autoReconnectMaxRetries": -1,
+  "reconnectExponentialDelay": false,
+  "registrationMaxRetries": -1,
+  "remoteAuthorization": true,
+  "beginEndMeterValues": true,
+  "meteringPerTransaction": true,
+  "transactionDataMeterValues": true,
+  "mainVoltageMeterValues": true,
+  "phaseLineToLineVoltageMeterValues": false,
+  "AutomaticTransactionGenerator": {
+    "enable": true,
+    "minDuration": 60,
+    "maxDuration": 120,
+    "minDelayBetweenTwoTransactions": 30,
+    "maxDelayBetweenTwoTransactions": 60,
+    "probabilityOfStart": 1,
+    "stopAfterHours": 0.1,
+    "requireAuthorize": true,
+    "idTagDistribution": "random"
+  },
+  "Configuration": {
+    "configurationKey": [
+      {
+        "key": "HeartbeatInterval",
+        "readonly": false,
+        "value": "60",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "ConnectionTimeOut",
+        "readonly": false,
+        "value": "30",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "MeterValueSampleInterval",
+        "readonly": false,
+        "value": "10",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "MeterValuesSampledData",
+        "readonly": false,
+        "value": "Energy.Active.Import.Register,Power.Active.Import,Current.Import,Voltage",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "NumberOfConnectors",
+        "readonly": true,
+        "value": "1",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "SupportedFeatureProfiles",
+        "readonly": true,
+        "value": "Core,FirmwareManagement,SmartCharging,RemoteTrigger",
+        "visible": true,
+        "reboot": false
+      },
+      {
+        "key": "WebSocketPingInterval",
+        "readonly": false,
+        "value": "30",
+        "visible": true,
+        "reboot": false
+      }
+    ]
+  },
+  "Connectors": {
+    "0": {},
+    "1": {
+      "bootStatus": "Available",
+      "MeterValues": [
+        {
+          "unit": "Wh",
+          "measurand": "Energy.Active.Import.Register",
+          "value": "30.56",
+          "fluctuationPercent": "10"
+        },
+        {
+          "unit": "W",
+          "measurand": "Power.Active.Import",
+          "value": "11000",
+          "fluctuationPercent": "10"
+        },
+        {
+          "unit": "A",
+          "measurand": "Current.Import",
+          "phase": "L1",
+          "value": "16",
+          "fluctuationPercent": "10"
+        },
+        {
+          "unit": "V",
+          "measurand": "Voltage",
+          "phase": "L1-N",
+          "value": "230",
+          "fluctuationPercent": "3"
+        }
+      ]
+    }
+  }
+}

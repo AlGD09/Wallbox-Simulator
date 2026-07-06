@@ -1,7 +1,8 @@
 {
   "uiServer": {
-    "host": "localhost",
-    "port": 8080,
+    "host": "87.106.224.102",
+    "port": 80,
+    "path": "/wallbox-ws/",
     "protocol": "ui",
     "version": "0.0.1",
     "authentication": {

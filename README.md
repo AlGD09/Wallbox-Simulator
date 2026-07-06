@@ -164,6 +164,17 @@ The charging stations simulator has an automatic configuration files reload feat
 
 But the modifications to test have to be done to the files in the build target directory [dist/assets](./dist/assets). Once the modifications are done, they have to be reported to the matching files in the build source directory [src/assets](./src/assets) to ensure they will be taken into account at next build.
 
+### ELEKEY CPO provisioning
+
+Adding stations with the ELEKEY wallbox types assigns the next sequential `ABL-EM4-SIM-NN` identities by comparing the local simulator state with the stations returned by the be.ENERGISED CPO API. The selected wallbox type still controls the local simulator template and the CPO label, but the OCPP identity uses the ABL-compatible identity pool so commands are routed through the same be.ENERGISED broker path as the reference ABL station. Identities that remain reserved after a station was deleted in be.ENERGISED are detected through the CPO API conflict response and skipped automatically. Each station is then created through the CPO API before it is added locally. Configure these server-side environment variables:
+
+- `BE_CPO_CLIENT_ID` (required)
+- `BE_CPO_CLIENT_SECRET` (required)
+- `BE_CPO_API_URL` (optional, defaults to `https://elekey.beenergised.cloud/api/cpoapi/v1`)
+- `BE_CPO_TOKEN_URL` (optional, defaults to the be.ENERGISED Cognito token endpoint)
+
+The generated charge box identity is also used as the local OCPP charging station ID and basic-auth username. The OCPP password defaults to the ELEKEY broker password and can be overridden with `BE_CPO_SUPERVISION_PASSWORD`; the supervision URL comes from the simulator configuration or selected template. For every generated wallbox type, the CPO model ID is copied automatically from the existing `ABL-EM4-SIM-01` charging station because be.ENERGISED requires `modelId` as an integer when creating a charging station. The selected wallbox type then reports its own manufacturer/model through OCPP BootNotification: ABB/Terra 53 C, ChargeX/Aqueduct+ (CX-08-1000), KEBA AG/KC-P30-ES240022-L00 (108 337), Schneider Electric/none, and Siemens/ccbox. The ELEKEY company UUID and the `Europe/Berlin` time zone are applied automatically. Before creating the station, the IEC Type 2 connector-type UUID is resolved through the CPO API. After creating the station, a connector labeled `Connector 1` is created automatically with that type, OCPP ID 1, and without copying the reference station's EVSE ID. If connector creation fails, the newly created remote station is removed again. Deleting a generated station through the simulator UI deletes it from be.ENERGISED before removing it locally; the `ABL-EM4-SIM-01` reference station is never deleted remotely by this workflow. Each successful CPO request creates or deletes real charging-station data in be.ENERGISED.
+
 ### Charging stations simulator configuration
 
 **src/assets/config.json**:
@@ -1010,6 +1021,7 @@ Set the WebSocket header _Sec-WebSocket-Protocol_ to `ui0.0.1`.
   `PDU`: {  
    `template`: string,  
    `numberOfStations`: number,  
+   `cpoLocation?`: object,  
    `options?`: {  
    `supervisionUrls?`: string | string[],  
    `persistentConfiguration?`: boolean,  
@@ -1020,6 +1032,10 @@ Set the WebSocket header _Sec-WebSocket-Protocol_ to `ui0.0.1`.
    `stopTransactionsOnStopped?`: boolean  
    }  
   }
+
+  The UI builds optional `cpoLocation` from normal address fields and the backend forwards it to be.ENERGISED as CPO `address` and optional `geolocation`. Protocol example:  
+  `{ "name": "Nordpark Depot", "street": "Lindenweg", "houseNumber": "14", "postalCode": "30159", "city": "Hannover", "country": "DEU", "latitude": 52.3759, "longitude": 9.732 }`  
+  If `cpoLocation` is omitted, the CPO create request is sent without location data.
 
 - Response:  
   `PDU`: {  

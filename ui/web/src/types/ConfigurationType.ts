@@ -14,6 +14,7 @@ export interface UIServerConfigurationSection {
   }
   host: string
   name?: string
+  path?: string
   port: number
   protocol: Protocol
   secure?: boolean

@@ -1,5 +1,6 @@
 import { useToast } from 'vue-toast-notification'
 
+import type { JsonObject } from '@/types/JsonType'
 import {
   ApplicationProtocol,
   AuthenticationType,
@@ -21,25 +22,37 @@ import {
 import { UI_WEBSOCKET_REQUEST_TIMEOUT_MS } from './Constants'
 import { randomUUID, validateUUID } from './Utils'
 
+const UI_WEBSOCKET_RECONNECT_DELAY_MS = 1_500
+
 interface ResponseHandler {
   procedureName: ProcedureName
   reject: (reason?: unknown) => void
   resolve: (value: PromiseLike<ResponsePayload> | ResponsePayload) => void
 }
 
+interface WSEventListenerRegistration {
+  event: keyof WebSocketEventMap
+  listener: EventListener
+  options?: AddEventListenerOptions | boolean
+}
+
 export class UIClient {
   private static instance: null | UIClient = null
+  private connectionToken = 0
+  private reconnectTimeout?: ReturnType<typeof setTimeout>
   private readonly refreshListeners: Set<() => void>
   private responseHandlers: Map<UUIDv4, ResponseHandler>
   private ws?: WebSocket
+  private readonly wsEventListeners: WSEventListenerRegistration[]
 
-  private constructor (private uiServerConfiguration: UIServerConfigurationSection) {
-    this.openWS()
+  private constructor(private uiServerConfiguration: UIServerConfigurationSection) {
     this.responseHandlers = new Map<UUIDv4, ResponseHandler>()
     this.refreshListeners = new Set()
+    this.wsEventListeners = []
+    this.openWS()
   }
 
-  public static getInstance (uiServerConfiguration?: UIServerConfigurationSection): UIClient {
+  public static getInstance(uiServerConfiguration?: UIServerConfigurationSection): UIClient {
     if (UIClient.instance === null) {
       if (uiServerConfiguration == null) {
         throw new Error('Cannot initialize UIClient if no configuration is provided')
@@ -49,64 +62,66 @@ export class UIClient {
     return UIClient.instance
   }
 
-  public static isOCPP20x (version: OCPPVersion | undefined): boolean {
+  public static isOCPP20x(version: OCPPVersion | undefined): boolean {
     return version === OCPPVersion.VERSION_20 || version === OCPPVersion.VERSION_201
   }
 
-  public async addChargingStations (
+  public async addChargingStations(
     template: string,
     numberOfStations: number,
-    options?: ChargingStationOptions
+    options?: ChargingStationOptions,
+    cpoLocation?: JsonObject
   ): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.ADD_CHARGING_STATIONS, {
+      ...(cpoLocation != null && { cpoLocation }),
       numberOfStations,
       options,
       template,
     })
   }
 
-  public async authorize (hashId: string, idTag: string): Promise<ResponsePayload> {
+  public async authorize(hashId: string, idTag: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.AUTHORIZE, {
       hashIds: [hashId],
       idTag,
     })
   }
 
-  public async closeConnection (hashId: string): Promise<ResponsePayload> {
+  public async closeConnection(hashId: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.CLOSE_CONNECTION, {
       hashIds: [hashId],
     })
   }
 
-  public async deleteChargingStation (hashId: string): Promise<ResponsePayload> {
+  public async deleteChargingStation(hashId: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.DELETE_CHARGING_STATIONS, {
       hashIds: [hashId],
     })
   }
 
-  public async listChargingStations (): Promise<ResponsePayload> {
+  public async listChargingStations(): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.LIST_CHARGING_STATIONS, {})
   }
 
-  public async listTemplates (): Promise<ResponsePayload> {
+  public async listTemplates(): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.LIST_TEMPLATES, {})
   }
 
-  public async lockConnector (hashId: string, connectorId: number): Promise<ResponsePayload> {
+  public async lockConnector(hashId: string, connectorId: number): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.LOCK_CONNECTOR, {
       connectorId,
       hashIds: [hashId],
     })
   }
 
-  public onRefresh (listener: () => void): () => void {
+  public onRefresh(listener: () => void): () => void {
     this.refreshListeners.add(listener)
     return () => {
       this.refreshListeners.delete(listener)
     }
   }
 
-  public async openConnection (hashId: string): Promise<ResponsePayload> {
+  public async openConnection(hashId: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.OPEN_CONNECTION, {
       hashIds: [hashId],
     })
@@ -117,10 +132,20 @@ export class UIClient {
     listener: (event: WebSocketEventMap[K]) => void,
     options?: AddEventListenerOptions | boolean
   ) {
+    this.wsEventListeners.push({
+      event,
+      listener: listener as EventListener,
+      options,
+    })
     this.ws?.addEventListener(event, listener, options)
   }
 
-  public setConfiguration (uiServerConfiguration: UIServerConfigurationSection): void {
+  public setConfiguration(uiServerConfiguration: UIServerConfigurationSection): void {
+    this.connectionToken++
+    if (this.reconnectTimeout != null) {
+      clearTimeout(this.reconnectTimeout)
+      delete this.reconnectTimeout
+    }
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.close()
       delete this.ws
@@ -129,18 +154,18 @@ export class UIClient {
     this.openWS()
   }
 
-  public async setSupervisionUrl (hashId: string, supervisionUrl: string): Promise<ResponsePayload> {
+  public async setSupervisionUrl(hashId: string, supervisionUrl: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.SET_SUPERVISION_URL, {
       hashIds: [hashId],
       url: supervisionUrl,
     })
   }
 
-  public async simulatorState (): Promise<ResponsePayload> {
+  public async simulatorState(): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.SIMULATOR_STATE, {})
   }
 
-  public async startAutomaticTransactionGenerator (
+  public async startAutomaticTransactionGenerator(
     hashId: string,
     connectorId: number
   ): Promise<ResponsePayload> {
@@ -150,17 +175,17 @@ export class UIClient {
     })
   }
 
-  public async startChargingStation (hashId: string): Promise<ResponsePayload> {
+  public async startChargingStation(hashId: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.START_CHARGING_STATION, {
       hashIds: [hashId],
     })
   }
 
-  public async startSimulator (): Promise<ResponsePayload> {
+  public async startSimulator(): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.START_SIMULATOR, {})
   }
 
-  public async startTransaction (
+  public async startTransaction(
     hashId: string,
     options: {
       connectorId: number
@@ -189,7 +214,7 @@ export class UIClient {
     })
   }
 
-  public async stopAutomaticTransactionGenerator (
+  public async stopAutomaticTransactionGenerator(
     hashId: string,
     connectorId: number
   ): Promise<ResponsePayload> {
@@ -199,17 +224,17 @@ export class UIClient {
     })
   }
 
-  public async stopChargingStation (hashId: string): Promise<ResponsePayload> {
+  public async stopChargingStation(hashId: string): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.STOP_CHARGING_STATION, {
       hashIds: [hashId],
     })
   }
 
-  public async stopSimulator (): Promise<ResponsePayload> {
+  public async stopSimulator(): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.STOP_SIMULATOR, {})
   }
 
-  public async stopTransaction (
+  public async stopTransaction(
     hashId: string,
     options: {
       ocppVersion?: OCPPVersion
@@ -234,7 +259,7 @@ export class UIClient {
     })
   }
 
-  public async unlockConnector (hashId: string, connectorId: number): Promise<ResponsePayload> {
+  public async unlockConnector(hashId: string, connectorId: number): Promise<ResponsePayload> {
     return this.sendRequest(ProcedureName.UNLOCK_CONNECTOR, {
       connectorId,
       hashIds: [hashId],
@@ -246,10 +271,21 @@ export class UIClient {
     listener: (event: WebSocketEventMap[K]) => void,
     options?: AddEventListenerOptions | boolean
   ) {
+    const index = this.wsEventListeners.findIndex(
+      entry =>
+        entry.event === event &&
+        entry.listener === (listener as EventListener) &&
+        entry.options === options
+    )
+    if (index >= 0) {
+      this.wsEventListeners.splice(index, 1)
+    }
     this.ws?.removeEventListener(event, listener, options)
   }
 
-  private openWS (): void {
+  private openWS(): void {
+    const connectionToken = ++this.connectionToken
+    const path = this.uiServerConfiguration.path ?? ''
     const protocols =
       this.uiServerConfiguration.authentication?.enabled === true &&
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -262,14 +298,21 @@ export class UIClient {
             ).replace(/={1,2}$/, '')}`,
           ]
         : `${this.uiServerConfiguration.protocol}${this.uiServerConfiguration.version}`
+    if (this.reconnectTimeout != null) {
+      clearTimeout(this.reconnectTimeout)
+      delete this.reconnectTimeout
+    }
     this.ws = new WebSocket(
       `${
         this.uiServerConfiguration.secure === true
           ? ApplicationProtocol.WSS
           : ApplicationProtocol.WS
-      }://${this.uiServerConfiguration.host}:${this.uiServerConfiguration.port.toString()}`,
+      }://${this.uiServerConfiguration.host}:${this.uiServerConfiguration.port.toString()}${path}`,
       protocols
     )
+    for (const { event, listener, options } of this.wsEventListeners) {
+      this.ws.addEventListener(event, listener, options)
+    }
     this.ws.onopen = () => {
       useToast().success(
         `WebSocket to UI server '${this.uiServerConfiguration.host}:${this.uiServerConfiguration.port.toString()}' successfully opened`
@@ -287,10 +330,15 @@ export class UIClient {
     }
     this.ws.onclose = () => {
       useToast().info('WebSocket to UI server closed')
+      if (connectionToken === this.connectionToken) {
+        this.reconnectTimeout = setTimeout(() => {
+          this.openWS()
+        }, UI_WEBSOCKET_RECONNECT_DELAY_MS)
+      }
     }
   }
 
-  private responseHandler (messageEvent: MessageEvent<string>): void {
+  private responseHandler(messageEvent: MessageEvent<string>): void {
     let message: unknown
     try {
       message = JSON.parse(messageEvent.data)
@@ -352,7 +400,7 @@ export class UIClient {
     console.error('Unknown message format:', message)
   }
 
-  private async sendRequest (
+  private async sendRequest(
     procedureName: ProcedureName,
     payload: RequestPayload
   ): Promise<ResponsePayload> {
@@ -383,7 +431,7 @@ export class UIClient {
     })
   }
 
-  private async transactionEvent (
+  private async transactionEvent(
     hashId: string,
     payload: OCPP20TransactionEventRequest
   ): Promise<ResponsePayload> {

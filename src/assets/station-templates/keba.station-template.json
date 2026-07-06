@@ -3,8 +3,8 @@
   "supervisionUrlOcppKey": "CentralSystemAddress",
   "idTagsFile": "idtags.json",
   "baseName": "CS-KEBA",
-  "chargePointModel": "KC-P30-ESS400C2-E0R",
-  "chargePointVendor": "Keba AG",
+  "chargePointModel": "KC-P30-ES240022-L00 (108 337)",
+  "chargePointVendor": "KEBA AG",
   "firmwareVersion": "1.10.1",
   "power": 22080,
   "powerUnit": "W",
@@ -12,6 +12,11 @@
   "randomConnectors": false,
   "amperageLimitationOcppKey": "MaxAvailableCurrent",
   "amperageLimitationUnit": "mA",
+  "beginEndMeterValues": true,
+  "meteringPerTransaction": true,
+  "transactionDataMeterValues": true,
+  "mainVoltageMeterValues": true,
+  "phaseLineToLineVoltageMeterValues": false,
   "Configuration": {
     "configurationKey": [
       {
@@ -22,7 +27,7 @@
       {
         "key": "MeterValueSampleInterval",
         "readonly": false,
-        "value": "30"
+        "value": "10"
       },
       {
         "key": "SupportedFeatureProfiles",
